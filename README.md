@@ -1,5 +1,5 @@
 
-# Cepheus ROS1 Noetic Release
+# Cepheus ROS 2 Humble
 
 
 ![Cepheus Logo](img/logo.png)
@@ -33,20 +33,21 @@ For inquiries and collaboration opportunities, reach out to RigBetel Labs.
 
 --- 
 
+> [!NOTE]
+> This branch ships the **simulation** packages (description, Gazebo, SLAM, navigation). The physical robot's firmware package, `diagnostics_test.py`, `development.sh` and `demo.sh` are not in it, and the low-level topic names below have not been checked against ROS 2 firmware.
+
 ## Table of Contents
 - [**1. Installation**](#1-installation)
 - [**2. Connection**](#2-connection)
 - [**3. NUC Instructions**](#3-nuc-instructions)
 - [**4. Package Description**](#4-package-description)
    - [**4.1 cepheus_description**](#41-cepheus_description)
-   - [**4.2 cepheus_firmware**](#42-cepheus_firmware)
-   - [**4.3 cepheus_gazebo**](#43-cepheus_gazebo)
-   - [**4.4 cepheus_navigation**](#44-cepheus_navigation)
-   - [**4.5 cepheus_odometry**](#45-cepheus_odometry)
-   - [**4.6 cepheus_slam**](#46-cepheus_slam)
+   - [**4.2 cepheus_gazebo**](#42-cepheus_gazebo)
+   - [**4.3 cepheus_navigation**](#43-cepheus_navigation)
+   - [**4.4 cepheus_slam**](#44-cepheus_slam)
 - [**5. Launch Sequence**](#5-launch-sequence)
    - [**5.1 Map Generation**](#51-map-generation)
-   - [**5.2 Autonomous Navigation**](#52-autonomous-navigation-in-the-saved-map)
+   - [**5.2 Autonomous Navigation**](#52-autonomous-navigation)
 - [**6. Important Low level Topics**](#6-low-level-ros-topics)
 - [**7. Cepheus Robot Parameters**](#7-cepheus-robot-parameters)
 - [**8. Diagnostic Tests**](#8-diagnostic-tests)
@@ -55,54 +56,58 @@ For inquiries and collaboration opportunities, reach out to RigBetel Labs.
 
 ## 1. Installation
 
+Requires Ubuntu 22.04 with ROS 2 Humble (desktop).
+
 ```bash
-cd ~/ros1_ws/src  # Assuming ros1_ws is the name of the workspace
+sudo apt install ros-humble-gazebo-ros-pkgs ros-humble-xacro \
+  ros-humble-joint-state-publisher ros-humble-robot-state-publisher \
+  ros-humble-cartographer-ros ros-humble-navigation2 ros-humble-nav2-bringup \
+  ros-humble-teleop-twist-keyboard
 ```
 
-Clone the repository into your workspace:
+> [!NOTE]
+> `requirements.txt` and `install.sh` still list ROS 1 Noetic packages. Do not use them on this branch.
+
+Clone and build:
 
 ```bash
-git clone https://github.com/rigbetellabs/cepheus.git
-```
-
-Install dependent packages:
-
-```bash
-cd ~/ros1_ws/src/cepheus
-cat requirements.txt | xargs sudo apt-get install -y 
+mkdir -p ~/ros2_ws/src && cd ~/ros2_ws/src
+git clone -b ros2-humble https://github.com/rigbetellabs/cepheus.git
+mkdir -p cepheus/cepheus_description/rviz   # the build fails without this folder
+cd ~/ros2_ws
+colcon build
+source install/setup.bash
 ```
 
 > [!NOTE]
 > Check if you already have the lidar packages installed; if not, get the packages from repos below.
 
-- if using YDLIDAR
+- if using YDLIDAR (install [YDLidar-SDK](https://github.com/YDLIDAR/YDLidar-SDK) first)
 
 ```bash
-cd ~/ros1_ws/src/
-git clone https://github.com/rigbetellabs/ydlidar_ros.git
+cd ~/ros2_ws/src/
+git clone -b humble https://github.com/YDLIDAR/ydlidar_ros2_driver.git
 ```
 - if using RPLIDAR
 
 ```bash
-cd ~/ros1_ws/src/
-git clone https://github.com/rigbetellabs/rplidar_ros.git
+cd ~/ros2_ws/src/
+git clone -b ros2 https://github.com/rigbetellabs/rplidar_ros.git
 ```
-
-
 
 > [!NOTE]
 > Custom joystick control script currently runs on the robot, enabling waypoint storage and navigation through joy buttons. This node can be accessed on:
 
 ```bash
-cd ~/ros1_ws/src/
-git clone https://github.com/rigbetellabs/joy_with_waypoint_nav.git
+cd ~/ros2_ws/src/
+git clone -b ros2-humble https://github.com/rigbetellabs/joy_with_waypoint_nav.git
 ```
 
-Build the workspace:
+Build the workspace again after adding any of these:
 
 ```bash
-cd ~/ros1_ws
-catkin_make
+cd ~/ros2_ws
+colcon build
 ```
 
 ## 2. Connection
@@ -175,8 +180,7 @@ To use your PC as a Slave Device to your Cepheus:
 
 ```bash
 nano ~/.bashrc
-export ROS_MASTER_URI=http://"ip address of the robot":11311
-export ROS_IP="ip address of your pc"
+export ROS_DOMAIN_ID=<number>  # use the same value on the robot and on your PC
 ```
 ## 3. NUC Instructions
 ### Instructions to remove Intel NUC from robot
@@ -195,58 +199,32 @@ export ROS_IP="ip address of your pc"
 
 ### 4.1 cepheus_description
 
-Holds the robot description including URDF, STL, config files for RVIZ, and Gazebo.
+Holds the robot description: URDF/xacro and meshes.
 
-| File               | Description                                 | Nodes Launched                    |
-|--------------------|---------------------------------------------|-----------------------------------|
-| [`display.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_description/launch/display.launch)   | Visualize the URDF of the robot in RVIZ.    | RVIZ, robot_state_publisher, joint_state_publisher      |
-| [`gazebo.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_description/launch/gazebo.launch)    | Visualize the Robot in an empty world within Gazebo. | Gazebo, robot_state_publisher    |
+| File | Description | Nodes Launched |
+|------|-------------|----------------|
+| [`state_publisher.launch.py`](cepheus_description/launch/state_publisher.launch.py) | Publishes the robot description and TF. | robot_state_publisher, joint_state_publisher |
 
-### 4.2 cepheus_firmware
+### 4.2 cepheus_gazebo
+Simulation environment for Cepheus in Gazebo Classic.
 
-Provides sensor and actuation topics.
+| File | Description | Nodes Launched |
+|------|-------------|----------------|
+| [`main.launch.py`](cepheus_gazebo/launch/main.launch.py) | Spawns the robot in an empty world. | gazebo, robot_state_publisher, joint_state_publisher |
 
-| File                | Description                                             | Nodes Launched                |
-|---------------------|---------------------------------------------------------|-------------------------------|
-| [`bringup.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/launch/bringup.launch)    | Brings up all the sensors and actuators on the robot | robot_state_publisher, joint_state_publisher, serial_node, joy, auto_joy_teleop, lidar_node |
-| [`demo.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/launch/demo.launch)       | Single launch file to start all nodes for mapping and navigation, accepts waypoints via joystick control. | brings up bringup.launch, server_bringup.launch and cepheus_navigation.launch all at once |
-| [`ydlidar_x2.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/launch/ydlidar_x2.launch) | Launch file for YDLIDAR X2 lidar configuration.        | ydlidar_node |
-| [`ydlidar_x4.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/launch/ydlidar_x4.launch) | Launch file for YDLIDAR X4 lidar configuration.        | ydlidar_node |
-| [`rplidar_a3.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/launch/rplidar_a3.launch) | Launch file for RPLIDAR A3 lidar configuration.        | rplidar_node |
-| [`odom_pub.py`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/scripts/odom_pub.py)       | Publishes odometry from TF published by Cartographer.   | odom_publisher                           |
-| [`network_pub.py`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/scripts/network_pub.py)       | Retrieves and publishes the Wifi/Hotspot network data   | network_status                           |
-| [`diagnostics_test.py`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_firmware/scripts/diagnostics_test.py)       | Diagnostics tests for the robot in case of unusual behaviour  | diagnostics_test                           |
-### 4.3 cepheus_gazebo
-Simulation environment for Cepheus in Gazebo.
+### 4.3 cepheus_navigation
+Autonomous navigation of the robot using Nav2.
 
-| File                | Description                                             | Nodes Launched                |
-|---------------------|---------------------------------------------------------|-------------------------------|
-| [`cepheus_warehouse.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_gazebo/launch/cepheus_warehouse.launch)  | Warehouse environment spawning and simulation.       | robot_state_publisher, gazebo_ros |
+| File | Description | Nodes Launched |
+|------|-------------|----------------|
+| [`nav2.launch.py`](cepheus_navigation/launch/nav2.launch.py) | Starts path planning and control. | Nav2 navigation servers |
 
-### 4.4 cepheus_navigation
-Autonomous navigation of the robot using `move_base` in a known as well as an unknown environment.
-
-| File                         | Description                              | Nodes Launched                              |
-|------------------------------|------------------------------------------|------------------------------------------------------|
-| [`amcl.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_navigation/launch/amcl.launch)                | Localize the robot in the environment.   | amcl                                              |
-| [`move_base.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_navigation/launch/move_base.launch)           | Node responsible for moving the robot, avoiding obstacles. | move_base                   |
-| [`cepheus_navigation.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_navigation/launch/cepheus_navigation.launch) | Launches `move_base` with pre-saved or online-generated map. | cartographer_occupancy_grid_node, map_server, rviz, move_base      |
-
-### 4.5 cepheus_odometry
-Rtabmap, Ekf and Cartographer based odometry packages.
-
-| File                    | Description                                             | Additional Information                          |
-|-------------------------|---------------------------------------------------------|--------------------------------------------------|
-| [`carto_odometry.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_odometry/launch/carto_odometry.launch) | Launches Cartographer node for lidar-based odometry.   | cartographer_ros, cartographer                   |
-| [`icp_fuse.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_odometry/launch/icp_fuse.launch) | Launches Rtabmap-ICP and EKF nodes for lidar and IMU fused odometry.   | icp_odometry, ekf_localization_node, alpha_beta_filter                  | 
-
-### 4.6 cepheus_slam
+### 4.4 cepheus_slam
 Simultaneous Localization and Mapping (SLAM) for the robot.
 
-| File                    | Description                                             | Additional Information                          |
-|-------------------------|---------------------------------------------------------|--------------------------------------------------|
-| [`cepheus_slam`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_slam/launch/cepheus_slam)          | Generates a map of the environment using Cartographer.  | cartographer_occupancy_grid_node                                             |
-| [`map_saver.launch`](https://github.com/rigbetellabs/cepheus/blob/noetic-release/cepheus_slam/launch/map_saver.launch)      | Saves the generated map for navigation.                 | map_server                                            |
+| File | Description | Nodes Launched |
+|------|-------------|----------------|
+| [`main.launch.py`](cepheus_slam/launch/main.launch.py) | Simulation with Cartographer SLAM. | gazebo, robot_state_publisher, cartographer_node, cartographer_occupancy_grid_node |
 
 
 ## 5. Launch Sequence
@@ -254,76 +232,61 @@ Simultaneous Localization and Mapping (SLAM) for the robot.
 > [!NOTE]
 > By default, the robot is programmed to be started up automatically upon bootup, with its ros running locally without the need for any wifi network. To get into the development mode of the robot, ssh into the robot and run
 ```bash
-cd ros1_ws/src/cepheus
+cd ~/ros2_ws/src/cepheus
 ./development.sh
 ```
-This will stop all your local ros servers permanently and allow you to test your launch files according to will. If you need the robot to be upstart upon bootup again, you can always enable it using
+This will stop all your local ros nodes permanently and allow you to test your launch files according to will. If you need the robot to be upstart upon bootup again, you can always enable it using
 ```bash
-cd ros1_ws/src/cepheus
+cd ~/ros2_ws/src/cepheus
 ./demo.sh
 ```
 
 
 ### Simulation
 
-```bash
-roslaunch cepheus_gazebo cepheus_warehouse.launch
-```
-The gazebo world looks like this:
-![warehouse](img/warehouse.png)
+Run `source ~/ros2_ws/install/setup.bash` in every new terminal.
 
-### Real Robot
-
-```bash
-roslaunch cepheus_firmware bringup.launch joy:=true # Set true to get joystick control
-```
-
-### Odometry packages
-
-- For cartographer-based odometry:
-```bash
-roslaunch cepheus_odometry carto_odometry.launch 
-```
-- For rtabmap and ekf based odometry:
-```bash
-roslaunch cepheus_odometry icp_fuse.launch 
-```
 ### 5.1 Map Generation
-**For mapping with manual control**:
-- Using Cartographer:
-```bash
-roslaunch cepheus_slam carto_slam.launch 
-```
-- Using Gmapping:
-```bash
-roslaunch cepheus_slam gmapping_slam.launch 
-```
-**For mapping with autonomous navigation**:
 
-- Using Cartographer:
-```bash
-roslaunch cepheus_navigation cepheus_carto_navigation.launch exploration:=true 
-```
-- Using Gmapping:
-```bash
-roslaunch cepheus_navigation cepheus_gmap_amcl.launch exploration:=true 
-```
-
-**To save the map**:
+**1. Simulation and SLAM**
 
 ```bash
-roslaunch cepheus_slam map_saver.launch 
+ros2 launch cepheus_slam main.launch.py
 ```
 
-### 5.2 Autonomous Navigation in the Saved Map
+> [!IMPORTANT]
+> Gazebo opens an empty world, so the lidar sees nothing and no map is published. Add a few boxes or walls around the robot from the Gazebo toolbar before going further.
 
-- Using Cartographer:
+### 5.2 Autonomous Navigation
+
+**2. Navigation** (second terminal)
+
 ```bash
-roslaunch cepheus_navigation cepheus_carto_navigation.launch exploration:=false map_file:=your_map
+ros2 launch cepheus_navigation nav2.launch.py use_sim_time:=True
 ```
-- Using AMCL:
+
+**3. RViz** (third terminal). Send goals with **Nav2 Goal**.
+
 ```bash
-roslaunch cepheus_navigation cepheus_gmap_amcl.launch exploration:=false map_file:=your_map
+ros2 launch nav2_bringup rviz_launch.py use_sim_time:=True
+```
+
+**Manual driving**
+
+```bash
+ros2 run teleop_twist_keyboard teleop_twist_keyboard
+```
+
+**Save the map**
+
+```bash
+ros2 run nav2_map_server map_saver_cli -f ~/cepheus_map
+```
+
+To run the simulation without SLAM:
+
+```bash
+ros2 launch cepheus_gazebo main.launch.py
 ```
 
 > [!NOTE]
@@ -333,7 +296,7 @@ roslaunch cepheus_navigation cepheus_gmap_amcl.launch exploration:=false map_fil
 <!-- ![bootup2](img/bootup1.gif) -->
 
 > [!NOTE]
-> Once the robot is booted up and bringup.launch is initiated, you'll get to see the robot transition to READY mode
+> Once the robot is booted up and the robot bringup is running, you'll get to see the robot transition to READY mode
 
 <!-- ![ready1](img/ready1.gif)  -->
 ![ready2](img/ready2.gif)
@@ -360,13 +323,13 @@ This topic provides information about the remaining battery percentage of the ro
 This topic reports the current battery voltage, ranging from 25.2V at maximum charge to 19.8V at minimum charge.
 
 #### `/cmd_vel`
-The `/cmd_vel` topic is responsible for receiving velocity commands for the robot. These commands can be generated by teleoperation or the `move_base` module, instructing the robot on how fast to move in different directions.
+The `/cmd_vel` topic is responsible for receiving velocity commands for the robot. These commands can be generated by teleoperation or Nav2, instructing the robot on how fast to move in different directions.
 
 #### `/pid/control`
 This topic is of type `int` and is used to control the Proportional-Integral-Derivative (PID) controller. Publishing `0` stops PID control, `1` starts fast PID control, `2` activates smooth PID control, `3` activate supersmooth PID control.
 Here's an example:
 ```bash
-rostopic pub -1 /pid/control std_msgs/Int32 "data: 1"
+ros2 topic pub --once /pid/control std_msgs/msg/Int32 "{data: 1}"
 ```
 #### `/diagnostics/test`
 The `/diagnostics/test` topic is utilized to run diagnostics on the robot. It serves the purpose of identifying and addressing any issues that may arise during the robot's operation. For detailed diagnostics procedures, refer to the documentation.
@@ -390,7 +353,7 @@ The `/wheel/vel` topic sends an array of calculated velocities for each wheel on
 | **Encoder Type**            | Magnetic Encoder                          |
 | **PPR (Pulses Per Revolution)**| 498                                      |
 | **Microcontroller**         | DOIT-ESP32 Devkit V1                      |
-| **PC Used**                 | Intel NUC i3 10th Gen                     |
+| **PC Used**                 | Intel NUC                     |
 | **Robot Payload Capacity**  | 100 kgs                                   |
 | **Battery Life**            | About 3 hours                             |
 | **Battery Type**            | Lithium-ion 6-cell, 22.2V                 |
@@ -434,10 +397,7 @@ Here is a table summarizing the instructions for each diagnostic test:
 
 To run the diagnostic tests, follow these steps:
 
-1. On your Cepheus terminal, launch the `bringup.launch` file:
-   ```bash
-   roslaunch cepheus_firmware bringup.launch
-   ```
+1. On your Cepheus terminal, start the robot bringup (not part of this branch).
 
 2. On your slave PC or another terminal of your Cepheus, run the diagnostics test script:
    ```bash
