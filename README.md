@@ -416,6 +416,9 @@ By following these instructions, you can perform diagnostic tests on the Cepheus
 ## 9. Joystick Control Instructions
 ![autojoy](img/autojoyteleop.png)
 
+> [!IMPORTANT]
+> The deadman button is the **right trigger (RT)**. Hold it down to drive with the joystick; releasing it stops the robot.
+
 ## 10. LED indicators instructions
 
 ### Nomenclature
